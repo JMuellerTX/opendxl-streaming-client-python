@@ -348,6 +348,7 @@ class ConsumerService(object):
                     self._server.shutdown()
                     if self._server_thread:
                         self._server_thread.join(MAX_SHUTDOWN_WAIT)
+                    self._server.server_close()
                 self._started = False
             LOG.info("Service stopped")
 

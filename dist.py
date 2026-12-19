@@ -2,14 +2,9 @@ from __future__ import absolute_import
 from __future__ import print_function
 import os
 import subprocess
+import sys
 from tempfile import mkstemp
-from shutil import move
-
-# pylint: disable=no-name-in-module, import-error
-from distutils.dir_util import copy_tree, remove_tree
-from distutils.file_util import copy_file, move_file
-from distutils.core import run_setup
-from distutils.archive_util import make_archive
+from shutil import copyfile, copytree, make_archive, move, rmtree
 
 
 # Run clean
@@ -18,11 +13,10 @@ import clean # pylint: disable=unused-import
 def replace(file_path, pattern, subst):
     # Create temp file
     fh, abs_path = mkstemp()
-    with open(abs_path, 'w') as new_file:
+    with os.fdopen(fh, 'w') as new_file:
         with open(file_path) as old_file:
             for line in old_file:
                 new_file.write(line.replace(pattern, subst))
-    os.close(fh)
     # Remove original file
     os.remove(file_path)
     # Move new file
@@ -44,7 +38,7 @@ SAMPLE_RELEASE_DIR = os.path.join(DIST_DIRECTORY, "sample")
 # Remove the dist directory if it exists
 if os.path.exists(DIST_DIRECTORY):
     print("\nRemoving dist directory: " + DIST_DIRECTORY + "\n")
-    remove_tree(DIST_DIRECTORY, verbose=1)
+    rmtree(DIST_DIRECTORY)
 
 print("\nMaking dist directory: " + DIST_DIRECTORY + "\n")
 os.makedirs(DIST_DIRECTORY)
@@ -58,11 +52,12 @@ subprocess.check_call(["sphinx-apidoc",
                        os.path.join(DIST_PY_FILE_LOCATION, "dxlstreamingclient")])
 
 print("\nCopying conf.py, docutils.conf, and sdk directory\n")
-copy_file(os.path.join(DIST_PY_FILE_LOCATION, "doc", "conf.py"),
-          os.path.join(DIST_DOCTMP_DIR, "conf.py"))
-copy_file(os.path.join(DIST_PY_FILE_LOCATION, "doc", "docutils.conf"),
-          os.path.join(DIST_DOCTMP_DIR, "docutils.conf"))
-copy_tree(os.path.join(DIST_PY_FILE_LOCATION, "doc", "sdk"), DIST_DOCTMP_DIR)
+copyfile(os.path.join(DIST_PY_FILE_LOCATION, "doc", "conf.py"),
+         os.path.join(DIST_DOCTMP_DIR, "conf.py"))
+copyfile(os.path.join(DIST_PY_FILE_LOCATION, "doc", "docutils.conf"),
+         os.path.join(DIST_DOCTMP_DIR, "docutils.conf"))
+copytree(os.path.join(DIST_PY_FILE_LOCATION, "doc", "sdk"), DIST_DOCTMP_DIR,
+         dirs_exist_ok=True)
 
 print("\nCalling sphinx-build\n")
 subprocess.check_call(["sphinx-build", "-b", "html", DIST_DOCTMP_DIR,
@@ -73,46 +68,49 @@ replace(os.path.join(DIST_DIRECTORY, "doc", "_static", "classic.css"),
         "text-align: justify", "text-align: none")
 
 # Delete .doctrees
-remove_tree(os.path.join(os.path.join(DIST_DIRECTORY, "doc"), ".doctrees"), verbose=1)
+rmtree(os.path.join(os.path.join(DIST_DIRECTORY, "doc"), ".doctrees"))
 # Delete .buildinfo
 os.remove(os.path.join(os.path.join(DIST_DIRECTORY, "doc"), ".buildinfo"))
 
 print("\nMoving README.html\n")
-move_file(os.path.join(DIST_DOCTMP_DIR, "README.html"), DIST_DIRECTORY)
+move(os.path.join(DIST_DOCTMP_DIR, "README.html"), DIST_DIRECTORY)
 
 print("\nDeleting doctmp directory\n")
-remove_tree(DIST_DOCTMP_DIR)
+rmtree(DIST_DOCTMP_DIR)
 
 print("\nRunning setup.py sdist\n")
-run_setup(SETUP_PY,
-          ["sdist",
-           "--format",
-           "zip",
-           "--dist-dir",
-           DIST_LIB_DIRECTORY])
+subprocess.check_call([sys.executable,
+                       SETUP_PY,
+                       "sdist",
+                       "--format",
+                       "zip",
+                       "--dist-dir",
+                       DIST_LIB_DIRECTORY])
 
 print("\nRunning setup.py bdist_wheel\n")
-run_setup(SETUP_PY,
-          ["bdist_wheel",
-           "--dist-dir",
-           DIST_LIB_DIRECTORY,
-           "--python-tag",
-           "py2.py3"])
+subprocess.check_call([sys.executable,
+                       SETUP_PY,
+                       "bdist_wheel",
+                       "--dist-dir",
+                       DIST_LIB_DIRECTORY,
+                       "--python-tag",
+                       "py3"])
 
 print("\nCopying sample into dist directory\n")
-copy_tree(os.path.join(DIST_PY_FILE_LOCATION, "sample"), SAMPLE_RELEASE_DIR)
+copytree(os.path.join(DIST_PY_FILE_LOCATION, "sample"), SAMPLE_RELEASE_DIR,
+         dirs_exist_ok=True)
 
 print("\nCopying dist to " + DIST_RELEASE_DIR + "\n")
-copy_tree(DIST_DIRECTORY, DIST_RELEASE_DIR)
+copytree(DIST_DIRECTORY, DIST_RELEASE_DIR, dirs_exist_ok=True)
 
 print("\nRemoving build directory\n")
-remove_tree(os.path.join(DIST_PY_FILE_LOCATION, "build"))
+rmtree(os.path.join(DIST_PY_FILE_LOCATION, "build"))
 
 print("\nRemoving dxlstreamingclient.egg-info\n")
-remove_tree(os.path.join(DIST_PY_FILE_LOCATION, "dxlstreamingclient.egg-info"))
+rmtree(os.path.join(DIST_PY_FILE_LOCATION, "dxlstreamingclient.egg-info"))
 
 print("\nMaking dist zip\n")
 make_archive(DIST_RELEASE_DIR, "zip", DIST_DIRECTORY, RELEASE_NAME)
 
 print("\nRemoving " + DIST_RELEASE_DIR + "\n")
-remove_tree(DIST_RELEASE_DIR)
+rmtree(DIST_RELEASE_DIR)

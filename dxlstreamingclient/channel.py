@@ -695,7 +695,9 @@ class Channel(object):
         """
         with self._destroy_lock:
             if self._active:
-                self.stop()
-                self.delete()
-                self._session.close()
-                self._active = False
+                try:
+                    self.stop()
+                    self.delete()
+                finally:
+                    self._session.close()
+                    self._active = False
